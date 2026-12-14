@@ -1,0 +1,4 @@
+method,mean_reward,std_reward,meal_overdue_rate,walk_due_rate,tired_rate,avg_feed_count,avg_walk_count
+Fixed rule,-3.9332,0.6314,0.1115,0.5305,0.341,17.75,8.89
+Policy iteration,-3.3593,0.458,0.0733,0.6067,0.1218,20.11,7.31
+Value iteration,-3.3593,0.458,0.0733,0.6067,0.1218,20.11,7.31

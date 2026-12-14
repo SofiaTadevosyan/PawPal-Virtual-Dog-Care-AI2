@@ -1,0 +1,47 @@
+{
+  "name": "PawPal — Dog care summary webhook",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "pawpal-care-summary",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "pawpal-webhook",
+      "name": "Receive care summary",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240,300],
+      "webhookId": "pawpal-care-summary"
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.body ?? $input.first().json;\nconst allowed = ['Feed','Walk','Rest','Restock'];\nif (raw.project !== 'PawPal' || !allowed.includes(raw.action)) {\n  return [{json:{accepted:false,reason:'Invalid project or action'}}];\n}\nconst state = Array.isArray(raw.simulated_state) ? raw.simulated_state : [];\nif (state.length !== 4) {\n  return [{json:{accepted:false,reason:'Invalid state representation'}}];\n}\nreturn [{json:{accepted:true,project:'PawPal',event:'care_recommendation',action:raw.action,summary:String(raw.summary ?? ''),state,disclaimer:'Educational simulation only, not a veterinary recommendation',timestamp:new Date().toISOString()}}];"
+      },
+      "id": "pawpal-format",
+      "name": "Validate and format",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [500,300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {"responseCode": 200}
+      },
+      "id": "pawpal-respond",
+      "name": "Return care report",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [760,300]
+    }
+  ],
+  "connections": {
+    "Receive care summary": {"main": [[{"node":"Validate and format","type":"main","index":0}]]},
+    "Validate and format": {"main": [[{"node":"Return care report","type":"main","index":0}]]}
+  },
+  "active": false,
+  "settings": {"executionOrder":"v1"}
+}

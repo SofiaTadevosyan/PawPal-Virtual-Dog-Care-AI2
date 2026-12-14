@@ -1,0 +1,16 @@
+{
+  "n_states": 24,
+  "n_actions": 4,
+  "policy_agreement": 1.0,
+  "max_value_gap": 1.9184653865522705e-12,
+  "policy_iteration_improvements": [
+    12,
+    18,
+    8,
+    0
+  ],
+  "value_iteration_updates": 320,
+  "evaluation_seeds": 100,
+  "steps_per_evaluation": 60,
+  "note": "Synthetic scenario and rewards: do not interpret as veterinary measurements."
+}
