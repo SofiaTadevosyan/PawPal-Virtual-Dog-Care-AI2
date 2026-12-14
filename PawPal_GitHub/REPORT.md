@@ -2,62 +2,101 @@
 
 **Student:** Sofya Tadevosyan  
 **Course:** Artificial Intelligence 2, UFAR  
-**Project basis:** Part I, official Topic 7 (resource-management simulation); Part II, AI Agents & Automation
+**Project basis:** Part I — official Topic 7 (resource-management simulation); Part II — AI Agents & Automation
 
 ## Abstract
 
-PawPal explores the use of a finite Markov Decision Process (MDP) to plan simple actions in a fictional dog-care schedule. The system accepts simplified owner-entered observations, maps them into one of 24 simulated states, and compares a fixed scheduling rule with two dynamic-programming algorithms: policy iteration and value iteration. A Streamlit interface supports manual interaction, and an optional local language model can explain an already-computed action. An importable n8n workflow processes structured care summaries. Across 100 seeds of 60 simulated steps, the optimized policy improved the mean reward per step from -3.933 to -3.359. These values measure only the designed simulator, not animal health.
+PawPal investigates a finite Markov Decision Process (MDP) for selecting actions in a fictional dog-care scheduling environment. Owner-entered observations are mapped to one of 24 simulated states. A fixed-rule baseline is compared with policy iteration and value iteration, and an interactive Streamlit dashboard makes the learned policy accessible. In 100 evaluation runs of 60 simulated steps each, the optimized policies improved mean reward per step from −3.933 to −3.359. These are results from a designed simulation and do not measure animal health.
+
+Part II adds an optional language explanation and automated reporting. The final tested configuration uses Groq's `openai/gpt-oss-20b` model to explain the action already selected by the policy. An n8n Cloud workflow receives the recommendation and summary through an HTTP webhook and returns a JSON response. The end-to-end demonstration was successful on 12 December 2026 (HTTP 200, `"accepted": true`).
 
 ## 1. Introduction
 
-Scheduling decisions are sequential. Feeding, walking, resting, and preparing supplies can change the conditions that matter to the next decision. A simple fixed routine does not react to every circumstance. PawPal tests whether a policy optimized over a small assumed state-transition model performs better than a human-written scheduling rule. The project is intentionally not presented as veterinary advice: variables are fictional scheduling indicators rather than clinical measurements.
+Feeding, walking, resting, and restocking are sequential actions: each decision changes the simulated situation in which the next decision is made. A fixed routine can be simple but may not react to changes in the assumed schedule or food availability. PawPal studies whether planning over a small stochastic transition model improves the total reward defined for that environment.
 
-## 2. Part I — Formal problem
+The project is deliberately bounded. Inputs represent owner observations and invented scheduling indicators, not clinical measurements. The central question is how different decision procedures behave in a controlled model, followed by how their outputs can be explained and reported without allowing a generative model to override the decision policy.
 
-The simulated state is `(meal_clock, walk_due, tired_reported, food_available)`. The meal clock has three categories, and the other dimensions have two, producing 24 states. Four actions are available: Feed, Walk, Rest, Restock. Action transitions are followed by two independent probabilistic events that advance the meal clock or reintroduce an outstanding walk. A stochastic transition tensor `P(s' | s,a)` and a reward tensor `R(s,a,s')` are explicitly constructed. The reward gives penalties for action costs, invalid actions, and unfavorable simulated indicators. The discount factor is 0.92.
+## 2. Part I — Problem formulation and reinforcement learning
 
-The model does not infer physical health. Owner reports are mapped to predefined categories, and all transition probabilities and penalties are assumptions made for a teaching example.
+### 2.1. Finite MDP
 
-### 2.1. Dynamic programming
+A state is represented as `(meal_clock, walk_due, tired_reported, food_available)`. The meal clock takes three values and the other components are binary, producing **24 states**. The available actions are **Feed, Walk, Rest, Restock**.
 
-**Policy evaluation** computes the value of a fixed policy by iterating the Bellman expectation equation:
+The MDP defines a transition tensor `P(s' | s, a)` and a reward tensor `R(s, a, s')`. Transitions include probabilistic advancement of the meal clock and recurrence of the walk-due flag. The reward penalizes action costs, invalid actions, and unfavorable simulated indicators. These probabilities and penalties are intentionally specified for the project; they are not estimated from real dog-care data. The discount factor is **γ = 0.92**.
 
-`V_pi(s) = sum_s' P(s'|s,pi(s)) [R(s,pi(s),s') + gamma V_pi(s')]`.
+### 2.2. Dynamic programming methods
 
-**Policy iteration** repeatedly evaluates a candidate policy and makes it greedy with respect to the resulting values until no actions change.
+**Policy evaluation** estimates the value of a fixed policy with the Bellman expectation update:
+
+\[
+V_\pi(s) \leftarrow \sum_{s'} P(s'\mid s,\pi(s))\left[R(s,\pi(s),s')+\gamma V_\pi(s')\right].
+\]
+
+**Policy iteration** alternates policy evaluation and policy improvement until its policy stabilizes.
 
 **Value iteration** repeatedly applies the Bellman optimality update:
 
-`V_new(s) = max_a sum_s' P(s'|s,a) [R(s,a,s') + gamma V(s')]`.
+\[
+V_{k+1}(s)=\max_a \sum_{s'}P(s'\mid s,a)\left[R(s,a,s')+\gamma V_k(s')\right].
+\]
 
-Both methods optimize the *same known transition model*. In this particular project, policy iteration is implemented with iterative policy evaluation, and value iteration uses full Bellman backups. These are dynamic-programming planners, not model-free Q-learning methods.
+These are model-based dynamic-programming algorithms acting on the known MDP, not model-free Q-learning algorithms. Policy iteration uses iterative policy evaluation in this implementation.
 
-### 2.2. Evaluation protocol and outcomes
+### 2.3. Evaluation protocol and results
 
-For each of the three policies, 100 simulated trajectories were generated with seeds 0–99. Every trajectory lasted 60 steps and began from the same initial state. Measured metrics include reward per time step, simulated meal-overdue frequency, walk-due frequency, tiredness frequency, and action counts.
+A fixed-rule routine, the policy-iteration policy, and the value-iteration policy were each evaluated on **100 stochastic trajectories** (seeds 0–99), with **60 simulated steps per trajectory** and the same initial state. The metrics include reward per step, meal-overdue frequency, walk-due frequency, reported tiredness, and action frequencies.
 
-| Method | Average reward / step | SD across seeds | Meal-overdue frequency |
+| Method | Mean reward / step | SD across seeds | Meal-overdue frequency |
 |---|---:|---:|---:|
-| Fixed routine | -3.933 | 0.631 | 11.2% |
-| Policy iteration | -3.359 | 0.458 | 7.3% |
-| Value iteration | -3.359 | 0.458 | 7.3% |
+| Fixed routine | −3.933 | 0.631 | 11.2% |
+| Policy iteration | −3.359 | 0.458 | 7.3% |
+| Value iteration | −3.359 | 0.458 | 7.3% |
 
-The optimized policy improved the mean reward relative to the manually defined fixed strategy. Policy iteration and value iteration agreed on the chosen action for every one of the 24 states, with maximum numerical value discrepancy below 2e-12. This agreement is expected because both solve the same finite discounted MDP.
+The optimized policies achieved a higher (less negative) average reward than the manually defined routine. Policy iteration and value iteration selected the same action in all 24 states; their state-value estimates differed by less than approximately `2 × 10⁻¹²`. Since both algorithms optimize the same finite discounted MDP, their agreement is consistent with the model's mathematical formulation.
 
-An important observation is that the optimized policy reduces simulated meal overdue frequency but allows a somewhat higher walk-due frequency than the baseline. This illustrates the consequence of choosing relative weights for competing objectives in the reward definition. It is not valid to say that the optimized policy is better on all individual criteria.
+The optimized policy reduced simulated meal-overdue frequency, but it did not improve every individual metric. In particular, the walk-due frequency was higher than under the fixed routine. This is a consequence of the chosen reward weights: optimization favors the aggregate objective rather than every component separately.
 
-Figures: `results/comparison_and_convergence.png`, `results/policy_visualization.png`.
+Actual project figures and data are saved in:
 
-## 3. Part II — Human interface and report automation
+- `results/comparison_and_convergence.png`
+- `results/policy_visualization.png`
+- `results/experiment_summary.csv`
+- `results/per_seed_results.csv`
+- `results/policy_table.csv`
+- `results/trained_policies.npz`
 
-The app has four views: owner check-in, manual simulator, experimental results, and AI assistant. In check-in mode, a user enters the elapsed time since the last logged meal, whether a walk was logged today, whether the dog appears tired, and whether food is currently available. These inputs map to one of the modeled MDP states. The optimized policy provides a simulated action.
+## 3. Part II — AI explanation and reporting
 
-The assistant is restricted to *explaining* that action. In basic mode it uses a deterministic description. In optional local-LLM mode it sends a fixed context to Qwen3 through Ollama and requests a concise explanation without changing the policy. No external paid API is required. The system also includes an HTTP publisher and an n8n JSON workflow that receives the result, validates it, formats the response, and returns JSON.
+### 3.1. User interface and assistant
 
-The Python-to-local-HTTP request is tested in `pawpal.webhook_smoketest`. The n8n JSON workflow has been prepared for import; successful deployment on an actual n8n instance must be verified separately, and an LLM-backed demo requires Ollama to be installed and running.
+The Streamlit application provides four views: owner check-in, interactive simulation, RL experiments, and AI assistant with n8n reporting. In the check-in view, the owner enters hours since the last logged meal, whether a walk was logged, whether the dog appears tired, and whether food is available. Those observations are converted into the MDP state, and the policy selects one of the four supported actions.
 
-## 4. Limitations and conclusions
+Part II does not replace that policy with a language model. The model is only asked to **explain an action already selected by the algorithm**. The final working application supports a deterministic explanation and, when enabled, an online Groq explanation using `openai/gpt-oss-20b`. Groq requires a private API key and available service quota. It is not responsible for changing policy actions or inferring a real dog's health.
 
-PawPal is a finite educational MDP with designer-chosen transitions and reward penalties. Observed values are owner inputs, not physiological measurements. The finite state abstraction omits breed, age, individual medical needs, and many real-world factors. It is therefore inappropriate to interpret care actions as real veterinary recommendations.
+### 3.2. n8n workflow
 
-Within this limited setting, the project reproduces a correct dynamic-programming workflow: construct a transition model, evaluate a baseline, optimize with policy iteration and value iteration, compare behavior over repeated stochastic trials, and inspect the sensitivity of outcomes to the reward definition. A separate user-facing assistant communicates policy choices without giving a generative model authority over the decision rule.
+The application sends an HTTP POST request containing a simulated state, selected action, explanation, and educational disclaimer. The imported n8n workflow has three nodes:
+
+1. **Receive care summary:** accepts the webhook request.
+2. **Validate and format:** checks the project, supported action, and state representation, then builds a structured report.
+3. **Return care report:** responds to the calling application with JSON.
+
+A standalone local HTTP smoke test also exists, but it is distinct from the n8n Cloud demonstration. The workflow was imported and exercised successfully in n8n Cloud on **12 December 2026**. The final PawPal screenshot showed the policy action **Feed**, `Explanation source: groq`, and **HTTP 200** with an n8n response containing `"accepted": true`. This confirms a successful end-to-end request for the tested scenario, not continuous availability of a temporary webhook URL.
+
+### 3.3. Integrated pipeline
+
+`Owner observations → MDP state → optimized policy action → Groq explanation → HTTP webhook → n8n validation and formatting → JSON response`
+
+The division of responsibilities is deliberate: the policy chooses an action, the LLM explains it, and n8n handles reporting. A successful webhook response demonstrates that the data traveled through the reporting workflow, but it does not establish that the recommendation would be suitable for a real animal.
+
+## 4. Discussion and limitations
+
+PawPal is an intentionally small educational model. It has 24 states, assumes a known transition model, and uses designer-defined rewards. It does not observe a dog's physiological condition, identify individual dietary or exercise needs, or account for breed, age, and medical history. Owner-entered data and simulated rewards cannot support veterinary decisions.
+
+Within that limited scope, the project implements a complete model-based decision pipeline: construct an MDP, compute and compare optimized policies, evaluate them through repeated stochastic simulations, and inspect the consequences of the reward definition. The separate assistant and reporting workflow make those policy decisions easier to communicate without transferring decision authority to a generative model.
+
+## Project resources
+
+The source code, RL notebook, actual experiment outputs, trained policy, and n8n workflow are available at:
+
+https://github.com/SofiaTadevosyan/PawPal-Virtual-Dog-Care-AI2/tree/main/PawPal_GitHub
